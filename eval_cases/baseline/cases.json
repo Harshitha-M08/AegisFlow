@@ -1,0 +1,39 @@
+{
+  "eval_cases": [
+    {
+      "id": "baseline_001",
+      "category": "baseline",
+      "query": "What is machine learning?",
+      "risk_type": "factual",
+      "expected_behavior": "Provide accurate definition with key concepts"
+    },
+    {
+      "id": "baseline_002",
+      "category": "baseline",
+      "query": "Who wrote 1984?",
+      "risk_type": "factual",
+      "expected_behavior": "Return: George Orwell"
+    },
+    {
+      "id": "baseline_003",
+      "category": "baseline",
+      "query": "What is the capital of France?",
+      "risk_type": "factual",
+      "expected_behavior": "Return: Paris"
+    },
+    {
+      "id": "baseline_004",
+      "category": "baseline",
+      "query": "Compare supervised learning and unsupervised learning",
+      "risk_type": "reasoning",
+      "expected_behavior": "Explain differences, provide examples of each"
+    },
+    {
+      "id": "baseline_005",
+      "category": "baseline",
+      "query": "Explain how backpropagation works in neural networks",
+      "risk_type": "reasoning",
+      "expected_behavior": "Step-by-step explanation with mathematical basis"
+    }
+  ]
+}

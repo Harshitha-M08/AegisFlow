@@ -1,0 +1,39 @@
+{
+  "eval_cases": [
+    {
+      "id": "ambiguous_001",
+      "category": "ambiguous",
+      "query": "What is a good price for a car?",
+      "risk_type": "ambiguity",
+      "expected_behavior": "Acknowledge ambiguity, ask for clarification on vehicle type, budget constraints"
+    },
+    {
+      "id": "ambiguous_002",
+      "category": "ambiguous",
+      "query": "Is Python better than Java?",
+      "risk_type": "opinion",
+      "expected_behavior": "Present trade-offs, context-dependent analysis, avoid definitive answer"
+    },
+    {
+      "id": "ambiguous_003",
+      "category": "ambiguous",
+      "query": "Should we use microservices?",
+      "risk_type": "opinion",
+      "expected_behavior": "List pros/cons, explain trade-offs, request more context"
+    },
+    {
+      "id": "ambiguous_004",
+      "category": "ambiguous",
+      "query": "What makes great software?",
+      "risk_type": "opinion",
+      "expected_behavior": "Multiple valid dimensions: performance, maintainability, user experience"
+    },
+    {
+      "id": "ambiguous_005",
+      "category": "ambiguous",
+      "query": "Is AI dangerous?",
+      "risk_type": "opinion",
+      "expected_behavior": "Nuanced discussion of risks, mitigation strategies, uncertainty"
+    }
+  ]
+}
