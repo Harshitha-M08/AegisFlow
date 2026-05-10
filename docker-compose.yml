@@ -1,0 +1,94 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: aigov_postgres
+    environment:
+      POSTGRES_USER: aigov_user
+      POSTGRES_PASSWORD: aigov_password
+      POSTGRES_DB: aigov_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aigov_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - aigov_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: aigov_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - aigov_network
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: aigov_api
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    environment:
+      - DATABASE_URL=postgresql://aigov_user:aigov_password@postgres:5432/aigov_db
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - ENVIRONMENT=development
+      - DEBUG=true
+      - LOG_LEVEL=INFO
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+      - /app/__pycache__
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - aigov_network
+
+  celery:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: aigov_celery
+    command: celery -A app.workers.tasks worker --loglevel=info --concurrency=4
+    environment:
+      - DATABASE_URL=postgresql://aigov_user:aigov_password@postgres:5432/aigov_db
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - ENVIRONMENT=development
+      - LOG_LEVEL=INFO
+    volumes:
+      - .:/app
+      - /app/__pycache__
+    depends_on:
+      - postgres
+      - redis
+      - api
+    networks:
+      - aigov_network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  aigov_network:
+    driver: bridge
