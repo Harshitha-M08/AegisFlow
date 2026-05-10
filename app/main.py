@@ -1,5 +1,5 @@
 """
-Main FastAPI application and API routes.
+Main FastAPI application and API routes with orchestration integration.
 """
 
 from fastapi import FastAPI, HTTPException, Depends
@@ -14,6 +14,13 @@ from app.db.session import get_db, init_db
 from app.logging.structured_logger import setup_structlog, get_logger
 from app.schemas.shared_context import SharedContext, OrchestrationState
 from app.context.budget import ContextBudgetManager
+from app.orchestration.orchestrator import DynamicOrchestrator
+from app.agents.decomposition import DecompositionAgent
+from app.agents.retrieval import RetrievalAgent
+from app.agents.critique import CritiqueAgent
+from app.agents.synthesis import SynthesisAgent
+from app.agents.compression import CompressionAgent
+from app.tools.executor import ToolExecutor
 
 # Initialize logging
 setup_structlog()
@@ -51,7 +58,9 @@ async def query_endpoint(
     """
     Main query endpoint with SSE streaming.
     
-    Streams live orchestration updates back to client.
+    Orchestrates all agents through DynamicOrchestrator.
+    Streams live updates for: decomposition, retrieval, critique,
+    synthesis, and compression decisions.
     """
     job_id = str(uuid.uuid4())
     user_query = query.get("query", "")
@@ -118,25 +127,116 @@ async def query_endpoint(
             }
             yield f"data: {json.dumps(budget_event)}\n\n"
             
-            # Placeholder: Will be filled by orchestrator in Phase 2
+            # Initialize agents
+            decomposition_agent = DecompositionAgent(
+                agent_id="decomposition_agent_001",
+                token_budget=budget_manager.allocate_tokens("decomposition", 2000)
+            )
+            retrieval_agent = RetrievalAgent(
+                agent_id="retrieval_agent_001",
+                token_budget=budget_manager.allocate_tokens("retrieval", 8000)
+            )
+            critique_agent = CritiqueAgent(
+                agent_id="critique_agent_001",
+                token_budget=budget_manager.allocate_tokens("critique", 5000)
+            )
+            synthesis_agent = SynthesisAgent(
+                agent_id="synthesis_agent_001",
+                token_budget=budget_manager.allocate_tokens("synthesis", 4000)
+            )
+            compression_agent = CompressionAgent(
+                agent_id="compression_agent_001",
+                token_budget=budget_manager.allocate_tokens("compression", 1000)
+            )
+            
+            # Initialize orchestrator with all agents
+            orchestrator = DynamicOrchestrator(
+                orchestrator_id="main_orchestrator",
+                decomposition_agent=decomposition_agent,
+                retrieval_agent=retrieval_agent,
+                critique_agent=critique_agent,
+                synthesis_agent=synthesis_agent,
+                compression_agent=compression_agent,
+                tool_executor=ToolExecutor(),
+                db_session=db
+            )
+            
+            logger.info(
+                "agents_initialized",
+                job_id=job_id,
+                agents_count=5
+            )
+            
+            # Stream agent initialization status
+            agent_event = {
+                "type": "agents_initialized",
+                "job_id": job_id,
+                "agents": ["decomposition", "retrieval", "critique", "synthesis", "compression"],
+                "timestamp": datetime.utcnow().isoformat()
+            }
+            yield f"data: {json.dumps(agent_event)}\n\n"
+            
+            # Run orchestration loop
+            context = await orchestrator.execute(context)
+            
+            # Stream routing decisions
+            for routing_decision in orchestrator.routing_history:
+                routing_event = {
+                    "type": "routing_decision",
+                    "job_id": job_id,
+                    "agent_selected": routing_decision.get("agent_id"),
+                    "reasoning": routing_decision.get("reasoning"),
+                    "confidence": routing_decision.get("confidence"),
+                    "iteration": routing_decision.get("iteration"),
+                    "timestamp": datetime.utcnow().isoformat()
+                }
+                yield f"data: {json.dumps(routing_event)}\n\n"
+                
+                logger.info(
+                    "agent_executed",
+                    job_id=job_id,
+                    agent=routing_decision.get("agent_id"),
+                    iteration=routing_decision.get("iteration")
+                )
+            
+            # Update context state to completed
+            context.orchestration_state = OrchestrationState.COMPLETED
+            context.ended_at = datetime.utcnow()
+            
+            # Extract results from context
+            final_answer = context.final_answer or "No answer generated"
+            overall_confidence = context.overall_confidence or 0.0
+            total_tokens = context.total_tokens_used or 0
+            
+            # Stream completion event with results
             completion_event = {
                 "type": "orchestration_completed",
                 "job_id": job_id,
                 "state": context.orchestration_state.value,
+                "answer": final_answer,
+                "confidence": overall_confidence,
+                "tokens_used": total_tokens,
+                "iterations": len(orchestrator.routing_history),
+                "execution_time_ms": (context.ended_at - context.started_at).total_seconds() * 1000,
                 "timestamp": datetime.utcnow().isoformat()
             }
             yield f"data: {json.dumps(completion_event)}\n\n"
             
-            # Update job status
+            # Update job status in database
             db.query(Job).filter(Job.id == job_id).update({
                 "status": "completed",
-                "ended_at": datetime.utcnow()
+                "ended_at": context.ended_at,
+                "final_answer": final_answer,
+                "overall_confidence": overall_confidence,
+                "total_tokens_used": total_tokens
             })
             db.commit()
             
             logger.info(
                 "query_completed",
-                job_id=job_id
+                job_id=job_id,
+                confidence=overall_confidence,
+                tokens_used=total_tokens
             )
             
         except Exception as e:
@@ -145,6 +245,14 @@ async def query_endpoint(
                 job_id=job_id,
                 error=str(e)
             )
+            
+            # Update job to failed state
+            db.query(Job).filter(Job.id == job_id).update({
+                "status": "failed",
+                "ended_at": datetime.utcnow()
+            })
+            db.commit()
+            
             error_event = {
                 "type": "error",
                 "job_id": job_id,
