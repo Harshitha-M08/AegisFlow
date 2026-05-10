@@ -37,7 +37,7 @@ app = FastAPI(
 @app.on_event("startup")
 async def startup_event():
     """Initialize database on startup."""
-    logger.info("msg", "Starting up - initializing database")
+    logger.info("startup", msg="Initializing database")
     init_db()
 
 
@@ -84,6 +84,9 @@ async def query_endpoint(
     async def event_generator() -> AsyncGenerator[str, None]:
         """Generate SSE events for orchestration."""
         
+        # Import Job model at function start
+        from app.db.models import Job
+        
         try:
             # Signal start
             context.started_at = datetime.utcnow()
@@ -97,7 +100,6 @@ async def query_endpoint(
             yield f"data: {json.dumps(event)}\n\n"
             
             # Log to database
-            from app.db.models import Job
             job = Job(
                 id=job_id,
                 user_query=user_query,
@@ -129,29 +131,23 @@ async def query_endpoint(
             
             # Initialize agents
             decomposition_agent = DecompositionAgent(
-                agent_id="decomposition_agent_001",
                 token_budget=budget_manager.allocate_tokens("decomposition", 2000)
             )
             retrieval_agent = RetrievalAgent(
-                agent_id="retrieval_agent_001",
                 token_budget=budget_manager.allocate_tokens("retrieval", 8000)
             )
             critique_agent = CritiqueAgent(
-                agent_id="critique_agent_001",
                 token_budget=budget_manager.allocate_tokens("critique", 5000)
             )
             synthesis_agent = SynthesisAgent(
-                agent_id="synthesis_agent_001",
                 token_budget=budget_manager.allocate_tokens("synthesis", 4000)
             )
             compression_agent = CompressionAgent(
-                agent_id="compression_agent_001",
                 token_budget=budget_manager.allocate_tokens("compression", 1000)
             )
             
             # Initialize orchestrator with all agents
             orchestrator = DynamicOrchestrator(
-                orchestrator_id="main_orchestrator",
                 decomposition_agent=decomposition_agent,
                 retrieval_agent=retrieval_agent,
                 critique_agent=critique_agent,

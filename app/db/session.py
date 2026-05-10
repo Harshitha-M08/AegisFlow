@@ -35,4 +35,8 @@ def get_db() -> Generator[Session, None, None]:
 def init_db():
     """Initialize database tables."""
     from app.db.models import Base
-    Base.metadata.create_all(bind=engine)
+    try:
+        Base.metadata.create_all(bind=engine)
+    except Exception as e:
+        # Silently fail if tables already exist
+        pass

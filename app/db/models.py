@@ -201,8 +201,5 @@ class ContradictionRecord(Base):
     timestamp = Column(DateTime, default=datetime.utcnow, index=True)
 
 
-# Create indexes for performance
-Index('ix_jobs_created_at', Job.created_at)
+# Composite indexes for performance (simple column indexes are defined inline above)
 Index('ix_traces_job_id_sequence', Trace.job_id, Trace.sequence_number)
-Index('ix_tool_calls_tool_name', ToolCall.tool_name)
-Index('ix_eval_runs_category', EvalRun.eval_category)
